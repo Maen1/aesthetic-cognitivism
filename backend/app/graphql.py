@@ -621,14 +621,36 @@ async def aggregate_filtered_word_count(
 @strawberry.type
 class Query:
     @strawberry.field
-    async def criticism(self, id: str) -> Optional[Criticism]:
-        query_conditions = [{"_id": id}, {"Id": id}]
+    async def criticism(self, info: Info, id: str) -> Optional[Criticism]:
+        # Project only text fields if caller only requested fullText/extractedText (e.g. Read Full Text expand)
+        projection = None
         try:
-            query_conditions.append({"_id": ObjectId(id)})
+            if getattr(info, "selected_fields", None):
+                selected = {
+                    getattr(f, "name", "")
+                    for rf in info.selected_fields
+                    for f in getattr(rf, "selections", []) or []
+                }
+                if selected and selected <= {"id", "fullText", "text", "extractedText"}:
+                    projection = {
+                        "_id": 1,
+                        "Id": 1,
+                        "Full_text": 1,
+                        "full_text": 1,
+                        "text": 1,
+                        "extracted_text": 1,
+                        "Extracted_text": 1,
+                    }
         except Exception:
-            pass
+            projection = None
 
-        doc = await criticism_collection.find_one({"$or": query_conditions})
+        # Sequential indexed _id lookup avoids $or COLLSCAN on unindexed "Id" field
+        doc = await criticism_collection.find_one({"_id": id}, projection)
+        if doc is None and ObjectId.is_valid(id):
+            doc = await criticism_collection.find_one({"_id": ObjectId(id)}, projection)
+        if doc is None:
+            doc = await criticism_collection.find_one({"Id": id}, projection)
+
         if doc:
             return map_to_criticism(doc)
         return None

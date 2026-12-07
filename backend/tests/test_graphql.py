@@ -219,6 +219,23 @@ class TestGraphQLSchema(unittest.TestCase):
             self.assertEqual(res_sc_broad.data["searchCriticisms"]["total"], 2000)
             self.assertEqual(len(res_sc_broad.data["searchCriticisms"]["items"]), 5)
 
+            sample_id = res_sc_broad.data["searchCriticisms"]["items"][0]["id"]
+            res_single = await schema.execute(f"""
+                query {{
+                    criticism(id: "{sample_id}") {{
+                        id
+                        fullText
+                        extractedText
+                    }}
+                }}
+            """)
+            self.assertIsNone(res_single.errors)
+            self.assertIsNotNone(res_single.data["criticism"])
+            self.assertEqual(res_single.data["criticism"]["id"], sample_id)
+            self.assertTrue(
+                bool(res_single.data["criticism"]["fullText"] or res_single.data["criticism"]["extractedText"])
+            )
+
         import asyncio
         asyncio.run(run_queries())
 
